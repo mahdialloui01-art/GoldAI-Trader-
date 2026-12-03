@@ -65,6 +65,7 @@ private fun mergeChartCandles(base: List<ChartCandle>, updates: List<ChartCandle
 
 private enum class AppTab(val title: String, val symbol: String) {
     HOME("الرئيسية", "⌂"),
+    CHART("الشارت", "▥"),
     ANALYSIS("التحليل", "⌁"),
     RISK("المخاطر", "◈"),
     SYSTEM("النظام", "⚙")
@@ -668,6 +669,7 @@ private fun GoldAiApp(
                 TopHeader()
                 when (selectedTab) {
                     AppTab.HOME -> HomePage(goldPrice, quoteStatus, quoteReceived, onRefreshGold, manualTradeStatus, onManualTrade)
+                    AppTab.CHART -> ChartPage(goldPrice, quoteStatus, chartRowsByFrame, chartReportsByFrame, chartMeta, selectedChartFrame, onSelectChartFrame)
                     AppTab.ANALYSIS -> AnalysisPage(candlesReceived, candleSummary, macroSummary, calendarSummary, newsEngineSummary, newsHeadlinesSummary, expertSummary, reversalSummary, rangeSummary, chartRowsByFrame, chartReportsByFrame, chartMeta, selectedChartFrame, onSelectChartFrame)
                     AppTab.RISK -> RiskPage()
                     AppTab.SYSTEM -> SystemPage(backendStatus, quoteReceived, onCheckBackend, onRefreshGold)
@@ -883,6 +885,71 @@ private fun ManualTradePanel(status: String, onSubmit: (String, String, String, 
 }
 
 @Composable
+private fun ChartPage(
+    price: String,
+    quoteStatus: String,
+    chartRowsByFrame: Map<String, List<ChartCandle>>,
+    chartReportsByFrame: Map<String, String>,
+    chartMeta: String,
+    selectedChartFrame: String,
+    onSelectChartFrame: (String) -> Unit
+) {
+    val availableFrames = listOf("M1", "M5", "M15", "H1", "H4")
+    val effectiveFrame = if (chartRowsByFrame[selectedChartFrame].orEmpty().size > 1) selectedChartFrame
+        else listOf("M1", "M5", "M15", "H1", "H4").firstOrNull { chartRowsByFrame[it].orEmpty().size > 1 } ?: selectedChartFrame
+    val candles = chartRowsByFrame[effectiveFrame].orEmpty()
+    val report = chartReportsByFrame[effectiveFrame] ?: "لم يصل التقرير الفني لهذا الإطار بعد."
+    SectionHeading("الشارت والتحليل المباشر", "مساحة مستقلة لحركة XAUUSD ومناطق المتابعة")
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("XAUUSD  ·  GOLD", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(price, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text(quoteStatus, color = Gold, fontSize = 10.sp)
+        }
+    }
+    SectionHeading("الإطار الزمني", "الأولوية لإشارات M1 وM5 — والأطر الأكبر للسياق")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        availableFrames.forEach { frame ->
+            FilterChip(
+                selected = effectiveFrame == frame,
+                onClick = { onSelectChartFrame(frame) },
+                label = { Text(frame, fontSize = 11.sp, fontWeight = if (frame == "M1" || frame == "M5") FontWeight.Bold else FontWeight.Normal) }
+            )
+        }
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("GOLD / USD", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(effectiveFrame, color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+            }
+            if (candles.size > 1) {
+                CandlestickChart(candles, modifier = Modifier.height(330.dp))
+                val last = candles.last()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("O ${String.format(Locale.US, "%.2f", last.open)}", color = Muted, fontSize = 10.sp)
+                    Text("H ${String.format(Locale.US, "%.2f", last.high)}", color = Green, fontSize = 10.sp)
+                    Text("L ${String.format(Locale.US, "%.2f", last.low)}", color = Red, fontSize = 10.sp)
+                    Text("C ${String.format(Locale.US, "%.2f", last.close)}", color = Gold, fontSize = 10.sp)
+                }
+                Text("عدد الشموع المحمّلة: ${candles.size}  •  المعروض على الرسم: آخر 70 شمعة", color = Muted, fontSize = 10.sp)
+            } else {
+                Text("لا توجد شموع كافية لإطار $effectiveFrame. يلزم أن يرسل MT5 بيانات هذا الإطار أولاً.", color = Gold, modifier = Modifier.padding(vertical = 55.dp), fontSize = 12.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("━ EMA 9", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("━ EMA 21", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("شموع OHLC من MT5", color = Muted, fontSize = 10.sp)
+            }
+        }
+    }
+    SectionHeading("قراءة المؤشرات والإشارات", "تقرير الإطار المختار — لا يتم اختلاق قيم عند غيابها")
+    AnalysisCard("01", "تحليل فني $effectiveFrame", "EMA • RSI • MACD • ADX • ATR • البنية والسيولة", report)
+    AnalysisCard("02", "قرار محرك الدخول", "الاتجاه • جودة الإعداد • منطقة الدخول • وقف الخسارة • الأهداف", chartMeta)
+    Text("ملاحظة: خطوط EMA تُحسب من أسعار الإغلاق الظاهرة. بقية المؤشرات ومناطق الدخول تُعرض من تقرير الخادم فقط. البيانات المتأخرة أو غير المكتملة لا تصلح لتأكيد صفقة.", color = Muted, fontSize = 11.sp)
+}
+
+@Composable
 private fun AnalysisPage(
     candlesReceived: Boolean,
     candleSummary: String,
@@ -901,26 +968,6 @@ private fun AnalysisPage(
 ) {
     SectionHeading("مركز التحليل الاحترافي", "تحليل متعدد الطبقات للذهب")
     StatusBanner(if (candlesReceived) "تم استلام شموع MT5 للأطر الأربعة" else "لم يتم تأكيد حداثة واكتمال شموع MT5", if (candlesReceived) Green else Gold)
-    SectionHeading("الرسم البياني متعدد الأطر", "شموع MT5 الحقيقية — M5 وM15 وH1 وH4")
-    Text(chartMeta, color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    val availableFrames = listOf("M1", "M5", "M15", "H1", "H4").filter { chartRowsByFrame[it].orEmpty().size > 1 }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        availableFrames.forEach { frame ->
-            FilterChip(selected = selectedChartFrame == frame, onClick = { onSelectChartFrame(frame) }, label = { Text(frame, fontSize = 11.sp, fontWeight = if (frame == "M1" || frame == "M5") FontWeight.Bold else FontWeight.Normal) })
-        }
-    }
-    val effectiveFrame = if (selectedChartFrame in availableFrames) selectedChartFrame else availableFrames.firstOrNull() ?: selectedChartFrame
-    val chartRows = chartRowsByFrame[effectiveFrame].orEmpty()
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("XAUUSD · $effectiveFrame  |  MT5 DATA", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            if (chartRows.size > 1) CandlestickChart(chartRows)
-            else Text("بانتظار شموع كافية لهذا الإطار من MT5.", color = Muted, modifier = Modifier.padding(vertical = 30.dp))
-            val lastClose = chartRows.lastOrNull()?.close?.toString() ?: "—"
-            Text("آخر إغلاق: $lastClose", color = Muted, fontSize = 11.sp)
-            Text(chartReportsByFrame[effectiveFrame] ?: "لم يصل التقرير الفني لهذا الإطار.", color = Color.White, fontSize = 11.sp)
-        }
-    }
     SectionHeading("التقارير الفنية", "M1 وM5 للدخول — M15 وH1 وH4 للسياق")
     listOf("M5", "M15", "H1", "H4").forEach { frame ->
         AnalysisCard(frame, "تحليل $frame", "الاتجاه • RSI • MACD • ADX • ATR • الهيكل • السيولة • FVG", chartReportsByFrame[frame] ?: "بانتظار التقرير.")
@@ -941,12 +988,25 @@ private fun AnalysisPage(
 }
 
 @Composable
-private fun CandlestickChart(candles: List<ChartCandle>) {
+private fun CandlestickChart(candles: List<ChartCandle>, modifier: Modifier = Modifier.height(230.dp)) {
     val visible = candles.takeLast(70)
+    fun ema(period: Int): List<Double> {
+        if (visible.isEmpty()) return emptyList()
+        val alpha = 2.0 / (period + 1.0)
+        val values = ArrayList<Double>(visible.size)
+        var current = visible.first().close
+        visible.forEachIndexed { index, candle ->
+            current = if (index == 0) candle.close else alpha * candle.close + (1.0 - alpha) * current
+            values.add(current)
+        }
+        return values
+    }
+    val ema9 = ema(9)
+    val ema21 = ema(21)
     val low = visible.minOf { it.low }
     val high = visible.maxOf { it.high }
     val range = (high - low).takeIf { it > 0.0 } ?: 1.0
-    Canvas(Modifier.fillMaxWidth().height(230.dp).background(PanelSoft, RoundedCornerShape(12.dp))) {
+    Canvas(modifier.fillMaxWidth().background(PanelSoft, RoundedCornerShape(12.dp))) {
         val pad = 8.dp.toPx()
         val plotHeight = size.height - 2 * pad
         val step = size.width / visible.size
@@ -964,6 +1024,15 @@ private fun CandlestickChart(candles: List<ChartCandle>) {
             val y2 = py(c.close)
             drawRect(tint, Offset(x - bodyWidth / 2f, minOf(y1, y2)), Size(bodyWidth, maxOf(2f, kotlin.math.abs(y2 - y1))))
         }
+        fun drawEmaLine(values: List<Double>, tint: Color) {
+            for (i in 1 until values.size) {
+                val x1 = step * (i - 1) + step / 2f
+                val x2 = step * i + step / 2f
+                drawLine(tint, Offset(x1, py(values[i - 1])), Offset(x2, py(values[i])), 2.2f)
+            }
+        }
+        drawEmaLine(ema9, Gold)
+        drawEmaLine(ema21, Blue)
     }
 }
 
