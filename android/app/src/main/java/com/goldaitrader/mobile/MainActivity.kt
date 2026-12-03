@@ -18,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +53,28 @@ private val Red = Color(0xFFFF7373)
 private val Blue = Color(0xFF69B7FF)
 
 private data class ChartCandle(val time: String, val open: Double, val high: Double, val low: Double, val close: Double)
+private data class ChartTradeLevels(
+    val direction: String = "WAIT",
+    val entry: Double? = null,
+    val zoneLow: Double? = null,
+    val zoneHigh: Double? = null,
+    val stop: Double? = null,
+    val target: Double? = null,
+    val quality: Int = -1
+)
+private fun JSONObject?.priceValue(vararg keys: String): Double? {
+    if (this == null) return null
+    for (key in keys) {
+        if (!has(key) || isNull(key)) continue
+        val value = opt(key)
+        val number = when (value) {
+            is Number -> value.toDouble()
+            else -> value.toString().replace(",", "").replace("$", "").trim().toDoubleOrNull()
+        }
+        if (number != null && number.isFinite() && number > 0.0) return number
+    }
+    return null
+}
 
 private fun mergeChartCandles(base: List<ChartCandle>, updates: List<ChartCandle>): List<ChartCandle> {
     // Compare instants, not raw ISO strings: MT5/REST and the live stream may encode UTC differently.
@@ -94,6 +118,7 @@ class MainActivity : ComponentActivity() {
     private var chartRowsByFrame by mutableStateOf<Map<String, List<ChartCandle>>>(emptyMap())
     private var chartReportsByFrame by mutableStateOf<Map<String, String>>(emptyMap())
     private var chartMeta by mutableStateOf("بانتظار بيانات التحليل")
+    private var chartTradeLevels by mutableStateOf(ChartTradeLevels())
     private var selectedChartFrame by mutableStateOf("M5")
     private var selectedTab by mutableStateOf(AppTab.HOME)
     private var manualTradeStatus by mutableStateOf("لا توجد أوامر يدوية مرسلة")
@@ -134,6 +159,7 @@ class MainActivity : ComponentActivity() {
                     chartRowsByFrame = chartRowsByFrame,
                     chartReportsByFrame = chartReportsByFrame,
                     chartMeta = chartMeta,
+                    chartTradeLevels = chartTradeLevels,
                     selectedChartFrame = selectedChartFrame,
                     onSelectChartFrame = { selectedChartFrame = it },
                     onCheckBackend = ::checkBackend,
@@ -498,6 +524,7 @@ class MainActivity : ComponentActivity() {
                 val entryResponse = JSONObject(result[8])
                 val entry = entryResponse.optJSONObject("entry_engine")
                 if (entry == null) {
+                    chartTradeLevels = ChartTradeLevels()
                     chartMeta = "محرك الدخول غير متاح حالياً؛ لا نخلط درجة توافق الاتجاه العام ($generalScore/100 — $generalGrade) مع درجة الدخول. أعد المحاولة بعد وصول دفعة شموع MT5 مكتملة."
                 } else {
                     val decision = entry.optString("direction", "WAIT")
@@ -509,6 +536,18 @@ class MainActivity : ComponentActivity() {
                         (0 until minOf(5, blockers.length())).joinToString("، ") { blockers.optString(it) }
                     else "لا توجد موانع مسجلة"
                     val setup = entry.optJSONObject("setup")
+                    val zoneObject = setup?.optJSONObject("entry_zone") ?: setup?.optJSONObject("zone")
+                    val zoneLow = zoneObject.priceValue("low", "lower", "min") ?: setup.priceValue("entry_zone_low", "zone_low")
+                    val zoneHigh = zoneObject.priceValue("high", "upper", "max") ?: setup.priceValue("entry_zone_high", "zone_high")
+                    chartTradeLevels = ChartTradeLevels(
+                        direction = decision.uppercase(Locale.US),
+                        entry = setup.priceValue("entry_reference", "entry", "entry_price"),
+                        zoneLow = zoneLow,
+                        zoneHigh = zoneHigh,
+                        stop = setup.priceValue("stop_loss", "sl"),
+                        target = setup.optJSONObject("take_profit").priceValue("TP2_2R", "tp2", "target"),
+                        quality = score
+                    )
                     val entryText = if (setup != null) {
                         "دخول ${setup.optString("entry_reference")} — وقف ${setup.optString("stop_loss")} — هدف 2R ${setup.optJSONObject("take_profit")?.optString("TP2_2R") ?: "—"}"
                     } else "لا يوجد دخول مؤكد"
@@ -634,6 +673,7 @@ private fun GoldAiApp(
     chartRowsByFrame: Map<String, List<ChartCandle>>,
     chartReportsByFrame: Map<String, String>,
     chartMeta: String,
+    chartTradeLevels: ChartTradeLevels,
     selectedChartFrame: String,
     onSelectChartFrame: (String) -> Unit,
     onCheckBackend: () -> Unit,
@@ -669,7 +709,7 @@ private fun GoldAiApp(
                 TopHeader()
                 when (selectedTab) {
                     AppTab.HOME -> HomePage(goldPrice, quoteStatus, quoteReceived, onRefreshGold, manualTradeStatus, onManualTrade)
-                    AppTab.CHART -> ChartPage(goldPrice, quoteStatus, chartRowsByFrame, chartReportsByFrame, chartMeta, selectedChartFrame, onSelectChartFrame)
+                    AppTab.CHART -> ChartPage(goldPrice, quoteStatus, chartRowsByFrame, chartReportsByFrame, chartMeta, chartTradeLevels, selectedChartFrame, onSelectChartFrame)
                     AppTab.ANALYSIS -> AnalysisPage(candlesReceived, candleSummary, macroSummary, calendarSummary, newsEngineSummary, newsHeadlinesSummary, expertSummary, reversalSummary, rangeSummary, chartRowsByFrame, chartReportsByFrame, chartMeta, selectedChartFrame, onSelectChartFrame)
                     AppTab.RISK -> RiskPage()
                     AppTab.SYSTEM -> SystemPage(backendStatus, quoteReceived, onCheckBackend, onRefreshGold)
@@ -891,6 +931,7 @@ private fun ChartPage(
     chartRowsByFrame: Map<String, List<ChartCandle>>,
     chartReportsByFrame: Map<String, String>,
     chartMeta: String,
+    chartTradeLevels: ChartTradeLevels,
     selectedChartFrame: String,
     onSelectChartFrame: (String) -> Unit
 ) {
@@ -923,7 +964,7 @@ private fun ChartPage(
                 Text(effectiveFrame, color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
             }
             if (candles.size > 1) {
-                CandlestickChart(candles, modifier = Modifier.height(330.dp))
+                CandlestickChart(candles, tradeLevels = chartTradeLevels, modifier = Modifier.height(330.dp))
                 val last = candles.last()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("O ${String.format(Locale.US, "%.2f", last.open)}", color = Muted, fontSize = 10.sp)
@@ -938,7 +979,7 @@ private fun ChartPage(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("━ EMA 9", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text("━ EMA 21", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("شموع OHLC من MT5", color = Muted, fontSize = 10.sp)
+                Text("BUY أخضر  •  SELL أحمر", color = Muted, fontSize = 10.sp)
             }
         }
     }
@@ -987,7 +1028,11 @@ private fun AnalysisPage(
 }
 
 @Composable
-private fun CandlestickChart(candles: List<ChartCandle>, modifier: Modifier = Modifier.height(230.dp)) {
+private fun CandlestickChart(
+    candles: List<ChartCandle>,
+    tradeLevels: ChartTradeLevels = ChartTradeLevels(),
+    modifier: Modifier = Modifier.height(230.dp)
+) {
     val visible = candles.takeLast(70)
     fun ema(period: Int): List<Double> {
         if (visible.isEmpty()) return emptyList()
@@ -1014,9 +1059,37 @@ private fun CandlestickChart(candles: List<ChartCandle>, modifier: Modifier = Mo
             val y = pad + plotHeight * n / 4f
             drawLine(Color(0xFF344356), Offset(0f, y), Offset(size.width, y), 1f)
         }
+        fun py(v: Double) = pad + ((high - v) / range * plotHeight).toFloat()
+        val zoneLow = tradeLevels.zoneLow
+        val zoneHigh = tradeLevels.zoneHigh
+        if (zoneLow != null && zoneHigh != null && zoneHigh > zoneLow &&
+            zoneHigh >= low && zoneLow <= high &&
+            tradeLevels.direction in listOf("BUY", "SELL")) {
+            val top = py(minOf(zoneHigh, high))
+            val bottom = py(maxOf(zoneLow, low))
+            val zoneColor = if (tradeLevels.direction == "BUY") Green else Red
+            drawRect(zoneColor.copy(alpha = 0.16f), Offset(0f, top), Size(size.width, (bottom - top).coerceAtLeast(2f)))
+            drawContext.canvas.nativeCanvas.drawText(
+                if (tradeLevels.direction == "BUY") "BUY ZONE" else "SELL ZONE",
+                12.dp.toPx(), (top + 18.dp.toPx()).coerceIn(18.dp.toPx(), size.height - 4.dp.toPx()),
+                android.graphics.Paint().apply { color = zoneColor.toArgb(); textSize = 12.dp.toPx(); isFakeBoldText = true; isAntiAlias = true }
+            )
+        }
+        fun drawLevel(value: Double?, color: Color, label: String) {
+            if (value == null || value < low || value > high) return
+            val y = py(value)
+            drawLine(color, Offset(0f, y), Offset(size.width, y), 1.8f)
+            drawContext.canvas.nativeCanvas.drawText(
+                "$label  ${String.format(Locale.US, "%.2f", value)}",
+                12.dp.toPx(), (y - 5.dp.toPx()).coerceAtLeast(13.dp.toPx()),
+                android.graphics.Paint().apply { this.color = color.toArgb(); textSize = 10.dp.toPx(); isFakeBoldText = true; isAntiAlias = true }
+            )
+        }
+        drawLevel(tradeLevels.stop, Red, "SL")
+        drawLevel(tradeLevels.entry, Gold, "ENTRY")
+        drawLevel(tradeLevels.target, Green, "TP")
         visible.forEachIndexed { i, c ->
             val x = step * i + step / 2f
-            fun py(v: Double) = pad + ((high - v) / range * plotHeight).toFloat()
             val tint = if (c.close >= c.open) Green else Red
             drawLine(tint, Offset(x, py(c.high)), Offset(x, py(c.low)), 1.4f)
             val y1 = py(c.open)
