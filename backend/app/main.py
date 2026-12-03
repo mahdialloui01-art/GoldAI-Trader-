@@ -4261,9 +4261,12 @@ def receive_mt5_candles(
     normalized, quality = _validate_mt5_candle_batch(batch)
     # Never let a delayed/replayed request roll the live cache back to older bars.
     if _latest_mt5_candles is not None:
-        previous = _latest_mt5_candles["timeframes"]
+        previous = _latest_mt5_candles.get("timeframes", {})
         for timeframe, rows in normalized.items():
-            if rows[-1].time < previous[timeframe][-1].time:
+            previous_rows = previous.get(timeframe) or []
+            # A timeframe may be newly introduced by an updated EA (notably M1).
+            # Only compare against a cached series when that series actually exists.
+            if previous_rows and rows[-1].time < previous_rows[-1].time:
                 raise HTTPException(
                     status_code=409,
                     detail=f"Out-of-order {timeframe} candle batch rejected; cached data is newer.",
