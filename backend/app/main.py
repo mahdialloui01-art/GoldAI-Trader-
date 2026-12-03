@@ -4104,7 +4104,7 @@ async def live_analysis_chart(timeframe: str = "ALL") -> dict:
     series = _latest_mt5_candles["timeframes"]
     frames = list(series.keys()) if requested == "ALL" else [requested]
     candles_by_timeframe = {
-        frame: [bar.model_dump(mode="json") for bar in series[frame][-100:]]
+        frame: [bar.model_dump(mode="json") for bar in series[frame][-300:]]
         for frame in frames
     }
     analysis: dict = {}
