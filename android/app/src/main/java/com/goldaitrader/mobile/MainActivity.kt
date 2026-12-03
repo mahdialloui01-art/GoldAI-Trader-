@@ -483,7 +483,7 @@ class MainActivity : ComponentActivity() {
                 val reportObject = chart.optJSONObject("reports_by_timeframe")
                 val parsedRows = mutableMapOf<String, List<ChartCandle>>()
                 val parsedReports = mutableMapOf<String, String>()
-                listOf("M1", "M5", "M15", "H1", "H4").filter { chartReportsByFrame.containsKey(it) }.forEach { frame ->
+                listOf("M1", "M5", "M15", "H1", "H4").filter { candleObject?.has(it) == true || reportObject?.has(it) == true }.forEach { frame ->
                     val rows = candleObject?.optJSONArray(frame)
                     if (rows != null) parsedRows[frame] = (0 until rows.length()).mapNotNull { i ->
                         val item = rows.optJSONObject(i) ?: return@mapNotNull null
@@ -967,7 +967,7 @@ private fun ChartPage(
                 Text(effectiveFrame, color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
             }
             if (candles.size > 1) {
-                CandlestickChart(candles, tradeLevels = chartTradeLevels, modifier = Modifier.height(330.dp))
+                CandlestickChart(candles, tradeLevels = chartTradeLevels, modifier = Modifier.height(390.dp))
                 val last = candles.last()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("O ${String.format(Locale.US, "%.2f", last.open)}", color = Muted, fontSize = 10.sp)
@@ -975,7 +975,7 @@ private fun ChartPage(
                     Text("L ${String.format(Locale.US, "%.2f", last.low)}", color = Red, fontSize = 10.sp)
                     Text("C ${String.format(Locale.US, "%.2f", last.close)}", color = Gold, fontSize = 10.sp)
                 }
-                Text("عدد الشموع المحمّلة: ${candles.size}  •  المعروض على الرسم: آخر 70 شمعة", color = Muted, fontSize = 10.sp)
+                Text("عدد الشموع المحمّلة: ${candles.size}  •  المعروض على الرسم: آخر 150 شمعة", color = Muted, fontSize = 10.sp)
             } else {
                 Text("لا توجد شموع كافية لإطار $effectiveFrame. يلزم أن يرسل MT5 بيانات هذا الإطار أولاً.", color = Gold, modifier = Modifier.padding(vertical = 55.dp), fontSize = 12.sp)
             }
@@ -1036,7 +1036,7 @@ private fun CandlestickChart(
     tradeLevels: ChartTradeLevels = ChartTradeLevels(),
     modifier: Modifier = Modifier.height(230.dp)
 ) {
-    val visible = candles.takeLast(70)
+    val visible = candles.takeLast(150)
     fun ema(period: Int): List<Double> {
         if (visible.isEmpty()) return emptyList()
         val alpha = 2.0 / (period + 1.0)
