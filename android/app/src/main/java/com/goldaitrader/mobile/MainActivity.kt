@@ -58,6 +58,7 @@ private data class ChartTradeLevels(
     val entry: Double? = null,
     val zoneLow: Double? = null,
     val zoneHigh: Double? = null,
+    val zoneBasis: String = "",
     val stop: Double? = null,
     val target: Double? = null,
     val quality: Int = -1
@@ -544,8 +545,10 @@ class MainActivity : ComponentActivity() {
                         entry = setup.priceValue("entry_reference", "entry", "entry_price"),
                         zoneLow = zoneLow,
                         zoneHigh = zoneHigh,
-                        stop = setup.priceValue("stop_loss", "sl"),
-                        target = setup.optJSONObject("take_profit").priceValue("TP2_2R", "tp2", "target"),
+                        zoneBasis = setup?.optString("entry_zone_basis", zoneObject?.optString("basis", "") ?: "") ?: "",
+                        stop = setup.priceValue("stop_loss", "stop_loss_reference", "sl"),
+                        target = setup.optJSONObject("take_profit").priceValue("TP2_2R", "tp2", "target")
+                            ?: setup.optJSONObject("targets").priceValue("target_2R", "target_2", "TP2_2R"),
                         quality = score
                     )
                     val entryText = if (setup != null) {
@@ -1070,7 +1073,9 @@ private fun CandlestickChart(
             val zoneColor = if (tradeLevels.direction == "BUY") Green else Red
             drawRect(zoneColor.copy(alpha = 0.16f), Offset(0f, top), Size(size.width, (bottom - top).coerceAtLeast(2f)))
             drawContext.canvas.nativeCanvas.drawText(
-                if (tradeLevels.direction == "BUY") "BUY ZONE" else "SELL ZONE",
+                if (tradeLevels.zoneBasis == "M5_CLOSED_TRIGGER_CANDLE_RANGE") {
+                    if (tradeLevels.direction == "BUY") "BUY TRIGGER RANGE · M5" else "SELL TRIGGER RANGE · M5"
+                } else if (tradeLevels.direction == "BUY") "BUY ZONE" else "SELL ZONE",
                 12.dp.toPx(), (top + 18.dp.toPx()).coerceIn(18.dp.toPx(), size.height - 4.dp.toPx()),
                 android.graphics.Paint().apply { color = zoneColor.toArgb(); textSize = 12.dp.toPx(); isFakeBoldText = true; isAntiAlias = true }
             )
