@@ -12,7 +12,7 @@ input string ManualTradeUrl = "https://goldai-trader-api.onrender.com/api/v1/mt5
 input string BridgeToken = "CHANGE_ME";
 input int MinQuoteIntervalMilliseconds = 250;
 input int CandleRefreshSeconds = 60;
-input int CandleBarsPerTimeframe = 120;
+input int CandleBarsPerTimeframe = 300;
 input string RequiredSymbol = "GOLD";
 input bool EnableDemoExecution = true;
 input double RiskCapitalCapUSD = 80.0;
@@ -57,6 +57,12 @@ int OnInit()
    {
       Print("Configure HTTPS quote/candle URLs, a long BridgeToken and 60-500 candles.");
       return INIT_PARAMETERS_INCORRECT;
+   }
+   if(!SymbolSelect(RequiredSymbol, true))
+   {
+      Print("GoldAI cannot select broker symbol ", RequiredSymbol,
+            ". Check the exact XM symbol name.");
+      return INIT_FAILED;
    }
    if(_Symbol != RequiredSymbol)
       Print("Attach this EA to ", RequiredSymbol, ". Current chart: ", _Symbol);
@@ -195,13 +201,25 @@ string BuildCandleArray(ENUM_TIMEFRAMES timeframe, int requestedBars, int server
 {
    MqlRates rates[];
    ArraySetAsSeries(rates, true);
+   ResetLastError();
    int copied = CopyRates(RequiredSymbol, timeframe, 1, requestedBars, rates);
+   int copyError = GetLastError();
+   long synchronized = SeriesInfoInteger(RequiredSymbol, timeframe, SERIES_SYNCHRONIZED);
+   int availableBars = Bars(RequiredSymbol, timeframe);
    if(copied < 60)
    {
-      Print("GoldAI candle feed waiting for history. timeframe=", EnumToString(timeframe),
-            " copied=", copied);
+      Print("GoldAI candle history not ready. symbol=", RequiredSymbol,
+            " timeframe=", EnumToString(timeframe),
+            " copied_closed=", copied,
+            " available_bars=", availableBars,
+            " synchronized=", (synchronized == 1 ? "yes" : "no"),
+            " error=", copyError,
+            ". Keep MT5 open; EA will retry automatically.");
       return "";
    }
+   Print("GoldAI history ready. timeframe=", EnumToString(timeframe),
+         " copied_closed=", copied, " requested=", requestedBars,
+         " synchronized=", (synchronized == 1 ? "yes" : "no"));
 
    string json = "[";
    // With series indexing, the highest index is the oldest closed bar.
