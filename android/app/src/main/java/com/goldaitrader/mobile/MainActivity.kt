@@ -71,6 +71,9 @@ private data class ChartTradeLevels(
     val srDirection: String = "WAIT",
     val srEntryZoneLow: Double? = null,
     val srEntryZoneHigh: Double? = null,
+    val srStop: Double? = null,
+    val srTarget1: Double? = null,
+    val srTarget2: Double? = null,
     val srStatus: String = "NO_SETUP",
     val srScore: Int = 0
 )
@@ -580,6 +583,9 @@ class MainActivity : ComponentActivity() {
                         srDirection = srSignal?.optString("direction", "WAIT") ?: "WAIT",
                         srEntryZoneLow = srZoneLow,
                         srEntryZoneHigh = srZoneHigh,
+                        srStop = srSignal.priceValue("stop_invalidation"),
+                        srTarget1 = srSignal.priceValue("target_1"),
+                        srTarget2 = srSignal.priceValue("target_2"),
                         srStatus = srSignal?.optString("status", "NO_SETUP") ?: "NO_SETUP",
                         srScore = srSignal?.optInt("score", 0) ?: 0
                     )
@@ -1044,10 +1050,13 @@ private fun ChartPage(
                 else -> "لا توجد فرصة ارتداد حالياً"
             }
             Text("حالة الارتداد: $srStatusText • قوة الإعداد ${chartTradeLevels.srScore}/100 (ليست نسبة نجاح)", color = Gold, fontSize = 11.sp)
-            if (chartTradeLevels.srEntryZoneLow != null && chartTradeLevels.srEntryZoneHigh != null) {
-                Text("نطاق متابعة ${chartTradeLevels.srDirection}: ${String.format(Locale.US, "%.2f", chartTradeLevels.srEntryZoneLow)} – ${String.format(Locale.US, "%.2f", chartTradeLevels.srEntryZoneHigh)}", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            if (chartTradeLevels.srEntryZoneLow != null && chartTradeLevels.srEntryZoneHigh != null &&
+                chartTradeLevels.srDirection in listOf("BUY", "SELL")) {
+                val sideLabel = if (chartTradeLevels.srDirection == "BUY") "مرشح شراء" else "مرشح بيع"
+                Text("$sideLabel داخل النطاق ${String.format(Locale.US, "%.2f", chartTradeLevels.srEntryZoneLow)} – ${String.format(Locale.US, "%.2f", chartTradeLevels.srEntryZoneHigh)}", color = if (chartTradeLevels.srDirection == "BUY") Green else Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("إبطال: ${chartTradeLevels.srStop?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}  •  هدف 1: ${chartTradeLevels.srTarget1?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}  •  هدف 2: ${chartTradeLevels.srTarget2?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}", color = Muted, fontSize = 10.sp)
             }
-            Text("نطاقات السعر تتغير حسب ATR وحدود M15 الفعلية؛ لا يتم تثبيت نطاق 10$ أو إنشاء صفقة إذا لم يظهر تأكيد الارتداد.", color = Muted, fontSize = 10.sp)
+            Text("نطاقات السعر تتغير حسب ATR وحدود M15 الفعلية؛ لا يتم تثبيت نطاق 10$ أو إصدار مرشح إلا مع تحقق شروط الارتداد. هذه توصية تحليلية وليست أمراً منفذاً.", color = Muted, fontSize = 10.sp)
         }
     }
     SectionHeading("قراءة المؤشرات والإشارات", "تقرير الإطار المختار — لا يتم اختلاق قيم عند غيابها")
@@ -1143,6 +1152,11 @@ private fun CandlestickChart(
         }
         drawBand(tradeLevels.supportZoneLow, tradeLevels.supportZoneHigh, Green, "SUPPORT BUY AREA")
         drawBand(tradeLevels.resistanceZoneLow, tradeLevels.resistanceZoneHigh, Red, "RESISTANCE SELL AREA")
+        drawBand(
+            tradeLevels.srEntryZoneLow, tradeLevels.srEntryZoneHigh,
+            if (tradeLevels.srDirection == "BUY") Green else Red,
+            if (tradeLevels.srDirection == "BUY") "SR BUY ENTRY" else "SR SELL ENTRY"
+        )
         val zoneLow = tradeLevels.zoneLow
         val zoneHigh = tradeLevels.zoneHigh
         if (zoneLow != null && zoneHigh != null && zoneHigh > zoneLow &&
