@@ -712,8 +712,8 @@ private fun GoldAiApp(
                 TopHeader()
                 when (selectedTab) {
                     AppTab.HOME -> HomePage(goldPrice, quoteStatus, quoteReceived, onRefreshGold, manualTradeStatus, onManualTrade)
-                    AppTab.CHART -> ChartPage(goldPrice, quoteStatus, chartRowsByFrame, chartReportsByFrame, chartMeta, chartTradeLevels, selectedChartFrame, onSelectChartFrame)
-                    AppTab.ANALYSIS -> AnalysisPage(candlesReceived, candleSummary, macroSummary, calendarSummary, newsEngineSummary, newsHeadlinesSummary, expertSummary, reversalSummary, rangeSummary, chartRowsByFrame, chartReportsByFrame, chartMeta, selectedChartFrame, onSelectChartFrame)
+                    AppTab.CHART -> ChartPage(goldPrice, quoteStatus, chartRowsByFrame, chartReportsByFrame, chartMeta, chartTradeLevels, selectedChartFrame, onSelectChartFrame, onRefreshContext)
+                    AppTab.ANALYSIS -> AnalysisPage(candlesReceived, candleSummary, macroSummary, calendarSummary, newsEngineSummary, newsHeadlinesSummary, expertSummary, reversalSummary, rangeSummary, chartRowsByFrame, chartReportsByFrame, chartMeta, selectedChartFrame, onSelectChartFrame, onRefreshContext)
                     AppTab.RISK -> RiskPage()
                     AppTab.SYSTEM -> SystemPage(backendStatus, quoteReceived, onCheckBackend, onRefreshGold)
                 }
@@ -936,13 +936,15 @@ private fun ChartPage(
     chartMeta: String,
     chartTradeLevels: ChartTradeLevels,
     selectedChartFrame: String,
-    onSelectChartFrame: (String) -> Unit
+    onSelectChartFrame: (String) -> Unit,
+    onRefreshAnalysis: () -> Unit
 ) {
     val availableFrames = listOf("M1", "M5", "M15", "H1", "H4")
     val effectiveFrame = selectedChartFrame
     val candles = chartRowsByFrame[effectiveFrame].orEmpty()
     val report = chartReportsByFrame[effectiveFrame] ?: "لم يصل التقرير الفني لهذا الإطار بعد."
     SectionHeading("الشارت والتحليل المباشر", "مساحة مستقلة لحركة XAUUSD ومناطق المتابعة")
+    GoldButton("تحديث الشموع والتحليل الآن", onRefreshAnalysis)
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("XAUUSD  ·  GOLD", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -1007,9 +1009,11 @@ private fun AnalysisPage(
     chartReportsByFrame: Map<String, String>,
     chartMeta: String,
     selectedChartFrame: String,
-    onSelectChartFrame: (String) -> Unit
+    onSelectChartFrame: (String) -> Unit,
+    onRefreshAnalysis: () -> Unit
 ) {
     SectionHeading("مركز التحليل الاحترافي", "تحليل متعدد الطبقات للذهب")
+    GoldButton("تحديث التحليل الآن", onRefreshAnalysis)
     StatusBanner(if (candlesReceived) "تم استلام شموع MT5 للأطر الأربعة" else "لم يتم تأكيد حداثة واكتمال شموع MT5", if (candlesReceived) Green else Gold)
     SectionHeading("التقارير الفنية", "M1 وM5 للدخول — M15 وH1 وH4 للسياق")
     listOf("M1", "M5", "M15", "H1", "H4").forEach { frame ->
