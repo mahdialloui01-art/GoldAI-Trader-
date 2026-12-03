@@ -5239,10 +5239,22 @@ def analyze_entry_plan(request: MultiTimeframeAnalysisRequest) -> dict:
             blockers.append("المسافة إلى وقف الخسارة الهيكلي غير مناسبة مقارنة بـ ATR؛ لا توجد صفقة.")
         else:
             digits = int(quote["digits"])
+            trigger_body_low = round(min(float(last.open), float(last.close)), digits)
+            trigger_body_high = round(max(float(last.open), float(last.close)), digits)
+            trigger_range_low = round(float(last.low), digits)
+            trigger_range_high = round(float(last.high), digits)
             setup = {
                 "strategy": selected_strategy,
                 "entry_reference": round(entry_reference, digits),
                 "entry_side": "ASK" if final_direction == Direction.BUY else "BID",
+                "entry_zone": {
+                    "low": trigger_range_low,
+                    "high": trigger_range_high,
+                    "basis": "M5_CLOSED_TRIGGER_CANDLE_RANGE",
+                    "body_low": trigger_body_low,
+                    "body_high": trigger_body_high,
+                },
+                "entry_zone_basis": "M5_CLOSED_TRIGGER_CANDLE_RANGE",
                 "stop_loss": round(stop_loss, digits),
                 "take_profit": {key: round(value, digits) for key, value in targets.items()},
                 "risk_distance_price": round(risk_distance, digits),
