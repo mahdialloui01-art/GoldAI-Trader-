@@ -895,8 +895,7 @@ private fun ChartPage(
     onSelectChartFrame: (String) -> Unit
 ) {
     val availableFrames = listOf("M1", "M5", "M15", "H1", "H4")
-    val effectiveFrame = if (chartRowsByFrame[selectedChartFrame].orEmpty().size > 1) selectedChartFrame
-        else listOf("M1", "M5", "M15", "H1", "H4").firstOrNull { chartRowsByFrame[it].orEmpty().size > 1 } ?: selectedChartFrame
+    val effectiveFrame = selectedChartFrame
     val candles = chartRowsByFrame[effectiveFrame].orEmpty()
     val report = chartReportsByFrame[effectiveFrame] ?: "لم يصل التقرير الفني لهذا الإطار بعد."
     SectionHeading("الشارت والتحليل المباشر", "مساحة مستقلة لحركة XAUUSD ومناطق المتابعة")
@@ -969,7 +968,7 @@ private fun AnalysisPage(
     SectionHeading("مركز التحليل الاحترافي", "تحليل متعدد الطبقات للذهب")
     StatusBanner(if (candlesReceived) "تم استلام شموع MT5 للأطر الأربعة" else "لم يتم تأكيد حداثة واكتمال شموع MT5", if (candlesReceived) Green else Gold)
     SectionHeading("التقارير الفنية", "M1 وM5 للدخول — M15 وH1 وH4 للسياق")
-    listOf("M5", "M15", "H1", "H4").forEach { frame ->
+    listOf("M1", "M5", "M15", "H1", "H4").forEach { frame ->
         AnalysisCard(frame, "تحليل $frame", "الاتجاه • RSI • MACD • ADX • ATR • الهيكل • السيولة • FVG", chartReportsByFrame[frame] ?: "بانتظار التقرير.")
     }
     AnalysisCard("00", "حالة شموع MT5 الفعلية", "M5 • M15 • H1 • H4 — قراءة مباشرة من رد الخادم", candleSummary)
