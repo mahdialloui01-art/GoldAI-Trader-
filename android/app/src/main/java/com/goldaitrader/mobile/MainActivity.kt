@@ -455,7 +455,7 @@ class MainActivity : ComponentActivity() {
                 val reportObject = chart.optJSONObject("reports_by_timeframe")
                 val parsedRows = mutableMapOf<String, List<ChartCandle>>()
                 val parsedReports = mutableMapOf<String, String>()
-                listOf("M5", "M15", "H1", "H4").forEach { frame ->
+                listOf("M1", "M5", "M15", "H1", "H4").filter { chartReportsByFrame.containsKey(it) }.forEach { frame ->
                     val rows = candleObject?.optJSONArray(frame)
                     if (rows != null) parsedRows[frame] = (0 until rows.length()).mapNotNull { i ->
                         val item = rows.optJSONObject(i) ?: return@mapNotNull null
@@ -903,23 +903,25 @@ private fun AnalysisPage(
     StatusBanner(if (candlesReceived) "تم استلام شموع MT5 للأطر الأربعة" else "لم يتم تأكيد حداثة واكتمال شموع MT5", if (candlesReceived) Green else Gold)
     SectionHeading("الرسم البياني متعدد الأطر", "شموع MT5 الحقيقية — M5 وM15 وH1 وH4")
     Text(chartMeta, color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    val availableFrames = listOf("M1", "M5", "M15", "H1", "H4").filter { chartRowsByFrame[it].orEmpty().size > 1 }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("M5", "M15", "H1", "H4").forEach { frame ->
-            FilterChip(selected = selectedChartFrame == frame, onClick = { onSelectChartFrame(frame) }, label = { Text(frame, fontSize = 11.sp) })
+        availableFrames.forEach { frame ->
+            FilterChip(selected = selectedChartFrame == frame, onClick = { onSelectChartFrame(frame) }, label = { Text(frame, fontSize = 11.sp, fontWeight = if (frame == "M1" || frame == "M5") FontWeight.Bold else FontWeight.Normal) })
         }
     }
-    val chartRows = chartRowsByFrame[selectedChartFrame].orEmpty()
+    val effectiveFrame = if (selectedChartFrame in availableFrames) selectedChartFrame else availableFrames.firstOrNull() ?: selectedChartFrame
+    val chartRows = chartRowsByFrame[effectiveFrame].orEmpty()
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("GOLD · $selectedChartFrame", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("XAUUSD · $effectiveFrame  |  MT5 DATA", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             if (chartRows.size > 1) CandlestickChart(chartRows)
             else Text("بانتظار شموع كافية لهذا الإطار من MT5.", color = Muted, modifier = Modifier.padding(vertical = 30.dp))
             val lastClose = chartRows.lastOrNull()?.close?.toString() ?: "—"
             Text("آخر إغلاق: $lastClose", color = Muted, fontSize = 11.sp)
-            Text(chartReportsByFrame[selectedChartFrame] ?: "لم يصل التقرير الفني لهذا الإطار.", color = Color.White, fontSize = 11.sp)
+            Text(chartReportsByFrame[effectiveFrame] ?: "لم يصل التقرير الفني لهذا الإطار.", color = Color.White, fontSize = 11.sp)
         }
     }
-    SectionHeading("التقارير الكتابية للأطر الأربعة", "كل تقرير مرتبط بنفس بيانات الشموع المرسومة")
+    SectionHeading("التقارير الفنية", "M1 وM5 للدخول — M15 وH1 وH4 للسياق")
     listOf("M5", "M15", "H1", "H4").forEach { frame ->
         AnalysisCard(frame, "تحليل $frame", "الاتجاه • RSI • MACD • ADX • ATR • الهيكل • السيولة • FVG", chartReportsByFrame[frame] ?: "بانتظار التقرير.")
     }
