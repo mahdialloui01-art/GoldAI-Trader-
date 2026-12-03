@@ -61,7 +61,18 @@ private data class ChartTradeLevels(
     val zoneBasis: String = "",
     val stop: Double? = null,
     val target: Double? = null,
-    val quality: Int = -1
+    val quality: Int = -1,
+    val support: Double? = null,
+    val resistance: Double? = null,
+    val supportZoneLow: Double? = null,
+    val supportZoneHigh: Double? = null,
+    val resistanceZoneLow: Double? = null,
+    val resistanceZoneHigh: Double? = null,
+    val srDirection: String = "WAIT",
+    val srEntryZoneLow: Double? = null,
+    val srEntryZoneHigh: Double? = null,
+    val srStatus: String = "NO_SETUP",
+    val srScore: Int = 0
 )
 private fun JSONObject?.priceValue(vararg keys: String): Double? {
     if (this == null) return null
@@ -540,6 +551,16 @@ class MainActivity : ComponentActivity() {
                     val zoneObject = setup?.optJSONObject("entry_zone") ?: setup?.optJSONObject("zone")
                     val zoneLow = zoneObject.priceValue("low", "lower", "min") ?: setup.priceValue("entry_zone_low", "zone_low")
                     val zoneHigh = zoneObject.priceValue("high", "upper", "max") ?: setup.priceValue("entry_zone_high", "zone_high")
+                    val regime = entryResponse.optJSONObject("market_regime")
+                    val m15Levels = regime?.optJSONObject("timeframes")?.optJSONObject("M15")
+                    val m15Atr = m15Levels?.optDouble("atr14", 0.0)?.takeIf { it > 0.0 }
+                    val supportLevel = m15Levels.priceValue("support")
+                    val resistanceLevel = m15Levels.priceValue("resistance")
+                    val srSignal = entryResponse.optJSONObject("technical_dossier")
+                        ?.optJSONObject("support_resistance_reversal_signal")
+                    val srZone = srSignal?.optJSONArray("entry_zone")
+                    val srZoneLow = srZone?.optDouble(0)?.takeIf { it > 0.0 }
+                    val srZoneHigh = srZone?.optDouble(1)?.takeIf { it > 0.0 }
                     chartTradeLevels = ChartTradeLevels(
                         direction = decision.uppercase(Locale.US),
                         entry = setup.priceValue("entry_reference", "entry", "entry_price"),
@@ -549,7 +570,18 @@ class MainActivity : ComponentActivity() {
                         stop = setup.priceValue("stop_loss", "stop_loss_reference", "sl"),
                         target = setup.optJSONObject("take_profit").priceValue("TP2_2R", "tp2", "target")
                             ?: setup.optJSONObject("targets").priceValue("target_2R", "target_2", "TP2_2R"),
-                        quality = score
+                        quality = score,
+                        support = supportLevel,
+                        resistance = resistanceLevel,
+                        supportZoneLow = if (supportLevel != null && m15Atr != null) supportLevel - 0.20 * m15Atr else null,
+                        supportZoneHigh = if (supportLevel != null && m15Atr != null) supportLevel + 0.20 * m15Atr else null,
+                        resistanceZoneLow = if (resistanceLevel != null && m15Atr != null) resistanceLevel - 0.20 * m15Atr else null,
+                        resistanceZoneHigh = if (resistanceLevel != null && m15Atr != null) resistanceLevel + 0.20 * m15Atr else null,
+                        srDirection = srSignal?.optString("direction", "WAIT") ?: "WAIT",
+                        srEntryZoneLow = srZoneLow,
+                        srEntryZoneHigh = srZoneHigh,
+                        srStatus = srSignal?.optString("status", "NO_SETUP") ?: "NO_SETUP",
+                        srScore = srSignal?.optInt("score", 0) ?: 0
                     )
                     val entryText = if (setup != null) {
                         "دخول ${setup.optString("entry_reference")} — وقف ${setup.optString("stop_loss")} — هدف 2R ${setup.optJSONObject("take_profit")?.optString("TP2_2R") ?: "—"}"
@@ -988,6 +1020,36 @@ private fun ChartPage(
             }
         }
     }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("مناطق الدعم والمقاومة — M15", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(
+                "الدعم: ${chartTradeLevels.support?.let { String.format(Locale.US, "%.2f", it) } ?: "بانتظار بيانات"}" +
+                    "   |   منطقة الشراء: ${chartTradeLevels.supportZoneLow?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} – ${chartTradeLevels.supportZoneHigh?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}",
+                color = Green, fontSize = 11.sp
+            )
+            Text(
+                "المقاومة: ${chartTradeLevels.resistance?.let { String.format(Locale.US, "%.2f", it) } ?: "بانتظار بيانات"}" +
+                    "   |   منطقة البيع: ${chartTradeLevels.resistanceZoneLow?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} – ${chartTradeLevels.resistanceZoneHigh?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}",
+                color = Red, fontSize = 11.sp
+            )
+            val srStatusText = when (chartTradeLevels.srStatus) {
+                "CONFIRMED_REVERSAL_CANDIDATE" -> "ارتداد مؤكد بالقواعد"
+                "POTENTIAL_REVERSAL" -> "ارتداد محتمل — يحتاج متابعة"
+                "WATCHING_ZONE" -> "السعر يراقب المنطقة"
+                "WAITING_FOR_ZONE" -> "السعر بعيد عن مناطق الارتداد"
+                "ZONE_BROKEN_WAIT" -> "تم كسر المنطقة — انتظار"
+                "HIGHER_TIMEFRAME_PRESSURE_WAIT" -> "ضغط الإطار الأكبر — لا دخول"
+                "DATA_INSUFFICIENT" -> "بيانات غير كافية"
+                else -> "لا توجد فرصة ارتداد حالياً"
+            }
+            Text("حالة الارتداد: $srStatusText • قوة الإعداد ${chartTradeLevels.srScore}/100 (ليست نسبة نجاح)", color = Gold, fontSize = 11.sp)
+            if (chartTradeLevels.srEntryZoneLow != null && chartTradeLevels.srEntryZoneHigh != null) {
+                Text("نطاق متابعة ${chartTradeLevels.srDirection}: ${String.format(Locale.US, "%.2f", chartTradeLevels.srEntryZoneLow)} – ${String.format(Locale.US, "%.2f", chartTradeLevels.srEntryZoneHigh)}", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("نطاقات السعر تتغير حسب ATR وحدود M15 الفعلية؛ لا يتم تثبيت نطاق 10$ أو إنشاء صفقة إذا لم يظهر تأكيد الارتداد.", color = Muted, fontSize = 10.sp)
+        }
+    }
     SectionHeading("قراءة المؤشرات والإشارات", "تقرير الإطار المختار — لا يتم اختلاق قيم عند غيابها")
     AnalysisCard("01", "تحليل فني $effectiveFrame", "EMA • RSI • MACD • ADX • ATR • البنية والسيولة", report)
     AnalysisCard("02", "قرار محرك الدخول", "الاتجاه • جودة الإعداد • منطقة الدخول • وقف الخسارة • الأهداف", chartMeta)
@@ -1067,6 +1129,20 @@ private fun CandlestickChart(
             drawLine(Color(0xFF344356), Offset(0f, y), Offset(size.width, y), 1f)
         }
         fun py(v: Double) = pad + ((high - v) / range * plotHeight).toFloat()
+        fun drawBand(bandLow: Double?, bandHigh: Double?, tint: Color, label: String) {
+            if (bandLow == null || bandHigh == null || bandHigh <= bandLow ||
+                bandHigh < low || bandLow > high) return
+            val top = py(minOf(bandHigh, high))
+            val bottom = py(maxOf(bandLow, low))
+            drawRect(tint.copy(alpha = 0.12f), Offset(0f, top), Size(size.width, (bottom - top).coerceAtLeast(2f)))
+            drawContext.canvas.nativeCanvas.drawText(
+                label,
+                12.dp.toPx(), (top + 14.dp.toPx()).coerceIn(14.dp.toPx(), size.height - 4.dp.toPx()),
+                android.graphics.Paint().apply { color = tint.toArgb(); textSize = 10.dp.toPx(); isFakeBoldText = true; isAntiAlias = true }
+            )
+        }
+        drawBand(tradeLevels.supportZoneLow, tradeLevels.supportZoneHigh, Green, "SUPPORT BUY AREA")
+        drawBand(tradeLevels.resistanceZoneLow, tradeLevels.resistanceZoneHigh, Red, "RESISTANCE SELL AREA")
         val zoneLow = tradeLevels.zoneLow
         val zoneHigh = tradeLevels.zoneHigh
         if (zoneLow != null && zoneHigh != null && zoneHigh > zoneLow &&
@@ -1094,6 +1170,8 @@ private fun CandlestickChart(
                 android.graphics.Paint().apply { this.color = color.toArgb(); textSize = 10.dp.toPx(); isFakeBoldText = true; isAntiAlias = true }
             )
         }
+        drawLevel(tradeLevels.support, Green, "SUPPORT")
+        drawLevel(tradeLevels.resistance, Red, "RESISTANCE")
         drawLevel(tradeLevels.stop, Red, "SL")
         drawLevel(tradeLevels.entry, Gold, "ENTRY")
         drawLevel(tradeLevels.target, Green, "TP")
